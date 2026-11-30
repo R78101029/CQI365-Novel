@@ -4,6 +4,7 @@ import ChapterSidebar from '../../../components/ChapterSidebar.astro';
 import { getCollection, render } from 'astro:content';
 import config from '../../../../../novels.config.json';
 import stats from '../../../data/novels-stats.json';
+import musicData from '../../../data/music.json';
 import { readSize } from '../../../plugins/rehype-chapter-images.mjs';
 
 export async function getStaticPaths() {
@@ -103,6 +104,53 @@ function parseVideo(url?: string): VideoInfo | null {
 function ytEmbed(id: string): string {
   return `https://www.youtube-nocookie.com/embed/${id}`;
 }
+
+function parseDurSec(dur?: string): number {
+  if (!dur) return 0;
+  const parts = dur.trim().split(':').map((n) => parseInt(n, 10));
+  if (parts.some((n) => Number.isNaN(n))) return 0;
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  return 0;
+}
+
+function fmtAlbumDur(totalSec: number): string {
+  if (totalSec <= 0) return '';
+  const mins = Math.max(1, Math.round(totalSec / 60));
+  if (mins < 60) return `${mins} 分鐘`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m > 0 ? `${h} 小時 ${m} 分鐘` : `${h} 小時`;
+}
+
+const matchedAlbums = ((musicData as any).sections || [])
+  .filter(
+    (s: any) =>
+      s.kind === 'album' &&
+      Array.isArray(s.novelSlugs) &&
+      s.novelSlugs.includes(novel.slug) &&
+      Array.isArray(s.tracks) &&
+      s.tracks.length > 0
+  )
+  .map((s: any) => {
+    const albumTracks = s.tracks.map((t: any) => ({
+      id: t.id as string,
+      title: t.title as string,
+      duration: (t.duration as string) || '',
+      youtubeId: parseVideo(t.url)?.id || '',
+    }));
+    const totalSec = albumTracks.reduce((sum: number, t: any) => sum + parseDurSec(t.duration), 0);
+    return {
+      id: s.id as string,
+      albumNumber: (s.albumNumber as string) || 'Album',
+      title: s.title as string,
+      subtitle: (s.subtitle as string) || '',
+      playlistId: (s.playlistId as string) || '',
+      playlistUrl: s.playlistId ? `https://www.youtube.com/playlist?list=${s.playlistId}` : '',
+      totalDuration: fmtAlbumDur(totalSec),
+      tracks: albumTracks,
+    };
+  });
 
 const chapterList = chapterData.map(c => ({ slug: c.slug, title: c.title, order: c.order }));
 const shortTitle = novel.title.split(' ')[0];
@@ -233,6 +281,66 @@ const bookSchema = {
         <section class="book-intro">
           <p class="book-intro-label">關於本書</p>
           <div class="book-intro-body"><Intro /></div>
+        </section>
+      )}
+
+      {matchedAlbums.length > 0 && (
+        <section class="novel-ost-list" aria-label="本書原聲帶">
+          {matchedAlbums.map((album: any) => (
+            <div class="novel-ost-card" data-playlist-id={album.playlistId}>
+              <div class="novel-ost-head">
+                <div class="novel-ost-info">
+                  <div class="novel-ost-eyebrow">
+                    <span class="novel-ost-badge">原聲帶 · {album.albumNumber}</span>
+                    <span class="novel-ost-meta">
+                      {album.tracks.length} 首{album.totalDuration ? ` · ${album.totalDuration}` : ''}
+                    </span>
+                  </div>
+                  <h3 class="novel-ost-title">{album.title}</h3>
+                  {album.subtitle && <p class="novel-ost-sub">{album.subtitle}</p>}
+                </div>
+                <div class="novel-ost-actions">
+                  <button
+                    type="button"
+                    class="novel-ost-toggle"
+                    data-ost-toggle
+                    aria-expanded="false"
+                  >
+                    ▶ 試聽原聲帶
+                  </button>
+                  <a class="novel-ost-link" href={`/music/#${album.id}`}>
+                    前往音樂頁 →
+                  </a>
+                </div>
+              </div>
+
+              <div class="novel-ost-drawer" hidden>
+                <div class="novel-ost-player"></div>
+                <ol class="novel-ost-tracks">
+                  {album.tracks.map((t: any, idx: number) => (
+                    <li class="novel-ost-track" data-yt-id={t.youtubeId}>
+                      <button
+                        type="button"
+                        class="novel-ost-track-btn"
+                        data-yt-id={t.youtubeId}
+                      >
+                        <span class="novel-ost-track-num">{String(idx + 1).padStart(2, '0')}</span>
+                        <span class="novel-ost-track-title">{t.title}</span>
+                        {t.duration && <span class="novel-ost-track-dur">{t.duration}</span>}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+                {album.playlistUrl && (
+                  <p class="novel-ost-footer">
+                    <a href={album.playlistUrl} target="_blank" rel="noopener noreferrer">
+                      ↗ 在 YouTube 開啟完整播放清單
+                    </a>
+                  </p>
+                )}
+              </div>
+            </div>
+          ))}
         </section>
       )}
 
@@ -596,6 +704,91 @@ const bookSchema = {
     })();
   </script>
 
+  {matchedAlbums.length > 0 && (
+  <script is:inline>
+    (function () {
+      // ===== Novel OST Drawer (click-to-load YouTube playlist) =====
+      var ostCards = document.querySelectorAll('.novel-ost-card');
+      function mountOstIframe(card, ytId) {
+        var playerBox = card.querySelector('.novel-ost-player');
+        if (!playerBox || !ytId) return;
+        var playlistId = card.getAttribute('data-playlist-id') || '';
+        var listParam = playlistId ? 'list=' + encodeURIComponent(playlistId) + '&' : '';
+        var src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(ytId) + '?' + listParam + 'autoplay=1&rel=0&playsinline=1';
+
+        // Mutual exclusion with BGM dock
+        var bgmAudio = document.getElementById('bgm-audio');
+        var bgmToggle = document.getElementById('bgm-toggle');
+        var bgmRoot = document.getElementById('bgm-player');
+        if (bgmAudio && !bgmAudio.paused) {
+          bgmAudio.pause();
+          if (bgmToggle) bgmToggle.setAttribute('aria-pressed', 'false');
+          if (bgmRoot) bgmRoot.classList.remove('is-playing');
+        }
+
+        playerBox.innerHTML = '';
+        var iframe = document.createElement('iframe');
+        iframe.src = src;
+        iframe.title = '小說原聲帶播放器';
+        iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+        iframe.setAttribute('allowfullscreen', '');
+        playerBox.appendChild(iframe);
+
+        card.querySelectorAll('.novel-ost-track').forEach(function (li) {
+          li.classList.toggle('is-active', li.getAttribute('data-yt-id') === ytId);
+        });
+      }
+
+      function closeAllOstDrawers() {
+        ostCards.forEach(function (card) {
+          var drawer = card.querySelector('.novel-ost-drawer');
+          var toggleBtn = card.querySelector('[data-ost-toggle]');
+          var playerBox = card.querySelector('.novel-ost-player');
+          if (drawer) drawer.hidden = true;
+          if (toggleBtn) {
+            toggleBtn.setAttribute('aria-expanded', 'false');
+            toggleBtn.textContent = '▶ 試聽原聲帶';
+          }
+          if (playerBox) playerBox.innerHTML = '';
+        });
+      }
+      window.__closeNovelOst = closeAllOstDrawers;
+
+      ostCards.forEach(function (card) {
+        var toggleBtn = card.querySelector('[data-ost-toggle]');
+        var drawer = card.querySelector('.novel-ost-drawer');
+        var playerBox = card.querySelector('.novel-ost-player');
+        if (!toggleBtn || !drawer) return;
+
+        toggleBtn.addEventListener('click', function () {
+          var isOpen = !drawer.hidden;
+          if (isOpen) {
+            drawer.hidden = true;
+            toggleBtn.setAttribute('aria-expanded', 'false');
+            toggleBtn.textContent = '▶ 試聽原聲帶';
+            if (playerBox) playerBox.innerHTML = '';
+          } else {
+            closeAllOstDrawers();
+            drawer.hidden = false;
+            toggleBtn.setAttribute('aria-expanded', 'true');
+            toggleBtn.textContent = '收合播放器';
+            var firstTrack = card.querySelector('.novel-ost-track[data-yt-id]');
+            var firstYtId = firstTrack ? firstTrack.getAttribute('data-yt-id') : '';
+            if (firstYtId) mountOstIframe(card, firstYtId);
+          }
+        });
+
+        card.querySelectorAll('.novel-ost-track-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var ytId = btn.getAttribute('data-yt-id');
+            if (ytId) mountOstIframe(card, ytId);
+          });
+        });
+      });
+    })();
+  </script>
+  )}
+
   {hasAudio && (
   <script is:inline>
     (function () {
@@ -707,6 +900,7 @@ const bookSchema = {
 
       toggle.addEventListener('click', function () {
         if (!userStarted) {
+          if (typeof window.__closeNovelOst === 'function') window.__closeNovelOst();
           userStarted = true;
           var pending = root.getAttribute('data-pending-url');
           var currentSlug = (location.hash || '').slice(1);
@@ -716,6 +910,7 @@ const bookSchema = {
           return;
         }
         if (audio.paused) {
+          if (typeof window.__closeNovelOst === 'function') window.__closeNovelOst();
           var p = audio.play();
           if (p && p.catch) p.catch(function () {});
           fadeTo(muted ? 0 : 0.6, 400);

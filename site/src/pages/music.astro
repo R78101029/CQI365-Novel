@@ -15,16 +15,27 @@ type RawTrack = {
   novelSlug?: string;
 };
 
-type Section = { id: string; title: string; subtitle?: string; tracks: RawTrack[] };
+type RawSection = {
+  id: string;
+  kind?: 'album' | 'collection' | 'native';
+  albumNumber?: string;
+  title: string;
+  subtitle?: string;
+  playlistId?: string;
+  novelSlugs?: string[];
+  cover?: string;
+  syncedAt?: string;
+  tracks: RawTrack[];
+};
 
 function parseYouTubeId(url: string): string | null {
   let m = url.match(/youtube\.com\/shorts\/([A-Za-z0-9_-]+)/);
   if (m) return m[1];
-  m = url.match(/youtube\.com\/watch\?v=([A-Za-z0-9_-]+)/);
+  m = url.match(/youtube\.com\/watch\?(?:[^#]*&)?v=([A-Za-z0-9_-]+)/);
   if (m) return m[1];
   m = url.match(/youtu\.be\/([A-Za-z0-9_-]+)/);
   if (m) return m[1];
-  m = url.match(/youtube\.com\/embed\/([A-Za-z0-9_-]+)/);
+  m = url.match(/youtube(?:-nocookie)?\.com\/embed\/([A-Za-z0-9_-]+)/);
   if (m) return m[1];
   return null;
 }
@@ -33,14 +44,22 @@ function isShorts(url: string): boolean {
   return /youtube\.com\/shorts\//.test(url);
 }
 
-function resolveThumb(t: RawTrack, novelCoverBySlug: Record<string, string>): string {
-  if (t.thumbnail) return t.thumbnail;
-  if (t.kind === 'youtube') {
-    const id = parseYouTubeId(t.url);
-    if (id) return `https://img.youtube.com/vi/${id}/hqdefault.jpg`;
-  }
-  if (t.novelSlug && novelCoverBySlug[t.novelSlug]) return novelCoverBySlug[t.novelSlug];
-  return '';
+function parseDurationSeconds(dur?: string): number {
+  if (!dur) return 0;
+  const parts = dur.trim().split(':').map((n) => parseInt(n, 10));
+  if (parts.some((n) => Number.isNaN(n))) return 0;
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  return 0;
+}
+
+function formatTotalDuration(totalSec: number): string {
+  if (totalSec <= 0) return '';
+  const totalMin = Math.round(totalSec / 60);
+  if (totalMin < 60) return `${Math.max(1, totalMin)} 分鐘`;
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return m > 0 ? `${h} 小時 ${m} 分鐘` : `${h} 小時`;
 }
 
 const novelCoverBySlug: Record<string, string> = {};
@@ -50,88 +69,421 @@ for (const n of config.novels) {
   novelTitleBySlug[n.slug] = n.title;
 }
 
-const sections: Section[] = (musicData as any).sections || [];
+const rawSections: RawSection[] = (musicData as any).sections || [];
 
-const tracks = sections.flatMap(s => s.tracks.map(t => ({
-  ...t,
-  sectionId: s.id,
-  thumb: resolveThumb(t, novelCoverBySlug),
-  youtubeId: t.kind === 'youtube' ? parseYouTubeId(t.url) : null,
-  vertical: t.kind === 'youtube' ? isShorts(t.url) : false,
-  novelTitle: t.novelSlug ? novelTitleBySlug[t.novelSlug] : null,
-})));
+// Index all tracks inside album sections by YouTube ID for cross-album badges in collection
+const albumByVideoId: Record<string, { sectionId: string; title: string; albumNumber?: string }> = {};
+for (const s of rawSections) {
+  if (s.kind !== 'album') continue;
+  for (const t of s.tracks || []) {
+    const ytId = t.kind === 'youtube' ? parseYouTubeId(t.url) : null;
+    if (ytId && !albumByVideoId[ytId]) {
+      albumByVideoId[ytId] = {
+        sectionId: s.id,
+        title: s.title,
+        albumNumber: s.albumNumber,
+      };
+    }
+  }
+}
 
-const totalTracks = tracks.length;
+function enrichTrack(t: RawTrack, sectionKind?: string) {
+  const youtubeId = t.kind === 'youtube' ? parseYouTubeId(t.url) : null;
+  const thumbSmall =
+    t.thumbnail ||
+    (youtubeId ? `https://i.ytimg.com/vi/${youtubeId}/mqdefault.jpg` : '') ||
+    (t.novelSlug && novelCoverBySlug[t.novelSlug] ? novelCoverBySlug[t.novelSlug] : '');
+  const thumbLarge =
+    t.thumbnail ||
+    (youtubeId ? `https://i.ytimg.com/vi/${youtubeId}/maxresdefault.jpg` : thumbSmall);
+  const thumbFallback =
+    t.thumbnail ||
+    (youtubeId ? `https://i.ytimg.com/vi/${youtubeId}/hqdefault.jpg` : thumbSmall);
 
-const nativeManifest = tracks
-  .filter(t => t.kind === 'native')
-  .map(t => ({ id: t.id, url: t.url, title: t.title, cover: t.thumb || '' }));
+  return {
+    ...t,
+    youtubeId,
+    vertical: t.kind === 'youtube' ? isShorts(t.url) : false,
+    thumbSmall,
+    thumbLarge,
+    thumbFallback,
+    novelTitle: t.novelSlug ? novelTitleBySlug[t.novelSlug] || null : null,
+    inAlbum:
+      sectionKind === 'collection' && youtubeId && albumByVideoId[youtubeId]
+        ? albumByVideoId[youtubeId]
+        : null,
+  };
+}
+
+const youtubeSections = rawSections
+  .filter((s) => (s.kind === 'album' || s.kind === 'collection') && (s.tracks?.length || 0) > 0)
+  .map((s) => {
+    const tracks = s.tracks.map((t) => enrichTrack(t, s.kind));
+    const firstYt = tracks.find((t) => t.youtubeId)?.youtubeId;
+    const novelCover = s.novelSlugs?.map((slug) => novelCoverBySlug[slug]).find(Boolean) || '';
+    const cover =
+      s.cover ||
+      novelCover ||
+      (firstYt ? `https://i.ytimg.com/vi/${firstYt}/mqdefault.jpg` : '');
+    const totalSec = tracks.reduce((sum, t) => sum + parseDurationSeconds(t.duration), 0);
+    const novels = (s.novelSlugs || [])
+      .filter((slug) => novelTitleBySlug[slug])
+      .map((slug) => ({ slug, title: novelTitleBySlug[slug] }));
+
+    return {
+      ...s,
+      kind: s.kind as 'album' | 'collection',
+      badge: s.kind === 'album' ? s.albumNumber || 'Album' : '創作總集',
+      cover,
+      totalDuration: formatTotalDuration(totalSec),
+      playlistUrl: s.playlistId ? `https://www.youtube.com/playlist?list=${s.playlistId}` : null,
+      novels,
+      tracks,
+    };
+  });
+
+const nativeSections = rawSections
+  .filter((s) => s.kind === 'native' && (s.tracks?.length || 0) > 0)
+  .map((s) => ({
+    ...s,
+    tracks: s.tracks.map((t) => enrichTrack(t, 'native')),
+  }));
+
+// Stats: deduplicate by youtubeId / native URL across all sections
+const uniqueKeys = new Set<string>();
+for (const s of [...youtubeSections, ...nativeSections]) {
+  for (const t of s.tracks) {
+    uniqueKeys.add(t.youtubeId ? `yt:${t.youtubeId}` : `native:${t.url}`);
+  }
+}
+const albumCount = youtubeSections.filter((s) => s.kind === 'album').length;
+const uniqueTrackCount = uniqueKeys.size;
+
+const initialSection = youtubeSections[0] || null;
+const initialTrack = initialSection?.tracks[0] || null;
+
+// Client manifest for theater switching & playback
+const theaterManifest = youtubeSections.map((s) => ({
+  id: s.id,
+  kind: s.kind,
+  badge: s.badge,
+  title: s.title,
+  subtitle: s.subtitle || '',
+  playlistId: s.playlistId || '',
+  playlistUrl: s.playlistUrl || '',
+  novels: s.novels,
+  tracks: s.tracks.map((t) => ({
+    id: t.id,
+    title: t.title,
+    artist: t.artist || '',
+    duration: t.duration || '',
+    description: t.description || '',
+    url: t.url,
+    youtubeId: t.youtubeId || '',
+    vertical: t.vertical,
+    thumbLarge: t.thumbLarge,
+    thumbFallback: t.thumbFallback,
+    novelSlug: t.novelSlug || '',
+    novelTitle: t.novelTitle || '',
+  })),
+}));
+
+const nativeManifest = nativeSections
+  .flatMap((s) => s.tracks)
+  .map((t) => ({ id: t.id, url: t.url, title: t.title, cover: t.thumbSmall || '' }));
 const hasNative = nativeManifest.length > 0;
 ---
 
-<BaseLayout title="音樂 - Novels365" description="Novels365 原創音樂與小說配樂集">
+<BaseLayout title="音樂 - Novels365" description="Novels365 原創音樂、概念專輯與小說原聲帶">
   <section class="music-hero">
     <div class="container-wide">
       <span class="hero-badge">音樂</span>
-      <h1>原創音樂與配樂</h1>
-      <p class="music-hero-stats">共 <strong>{totalTracks}</strong> 首</p>
+      <h1>原創音樂與小說原聲帶</h1>
+      <p class="music-hero-stats">
+        <strong>{albumCount}</strong> 張小說專輯
+        <span class="sep">·</span>
+        共 <strong>{uniqueTrackCount}</strong> 首原創曲目
+      </p>
     </div>
   </section>
 
-  {sections.map(section => {
-    const sectionTracks = tracks.filter(t => t.sectionId === section.id);
-    if (!sectionTracks.length) return null;
-    return (
-      <section class="music-section">
+  {youtubeSections.length > 0 && initialSection && initialTrack && (
+    <Fragment>
+      {/* Album & Playlist Selector Shelf */}
+      <section class="album-shelf-section" aria-label="專輯與歌單選擇">
         <div class="container-wide">
-          <header class="section-header">
-            <h2>{section.title}</h2>
-            {section.subtitle && <p>{section.subtitle}</p>}
-          </header>
-
-          <div class="music-grid">
-            {sectionTracks.map(t => (
-              <article
-                class={`music-card ${t.kind === 'youtube' ? 'is-youtube' : 'is-native'} ${t.vertical ? 'is-vertical' : ''}`}
-                data-track-id={t.id}
-                data-kind={t.kind}
-                data-url={t.url}
-                data-title={t.title}
-                data-cover={t.thumb || ''}
-                data-yt-id={t.youtubeId || ''}
-                data-vertical={t.vertical ? '1' : '0'}
+          <div class="album-shelf" role="tablist" aria-label="選擇原聲帶或創作集">
+            {youtubeSections.map((s, idx) => (
+              <button
+                type="button"
+                class={`album-tab ${idx === 0 ? 'is-active' : ''}`}
+                data-section-id={s.id}
+                role="tab"
+                aria-selected={idx === 0 ? 'true' : 'false'}
               >
-                <button type="button" class="music-card-thumb" aria-label={`播放 ${t.title}`}>
-                  {t.thumb
-                    ? <img src={t.thumb} alt={t.title} loading="lazy" />
-                    : <div class="music-card-thumb-placeholder">♪</div>}
-                  <span class="music-card-play" aria-hidden="true">▶</span>
-                  {t.kind === 'youtube' && <span class="music-card-badge">YouTube</span>}
-                </button>
-                <div class="music-card-body">
-                  <h3 class="music-card-title">{t.title}</h3>
-                  <p class="music-card-meta">
-                    {t.artist && <span>{t.artist}</span>}
-                    {t.duration && <span class="dot">·</span>}
-                    {t.duration && <span>{t.duration}</span>}
-                  </p>
-                  {t.description && <p class="music-card-desc">{t.description}</p>}
-                  {t.novelSlug && t.novelTitle && (
-                    <p class="music-card-link-row">
-                      <a href={`/novel/${t.novelSlug}/`}>→ 進入《{t.novelTitle}》</a>
-                    </p>
-                  )}
+                <div class="album-tab-cover">
+                  {s.cover
+                    ? <img src={s.cover} alt={s.title} loading="lazy" decoding="async" />
+                    : <div class="album-tab-placeholder">♪</div>}
+                  <span class={`album-tab-badge ${s.kind === 'collection' ? 'is-collection' : ''}`}>
+                    {s.badge}
+                  </span>
                 </div>
-              </article>
+                <div class="album-tab-body">
+                  <h2 class="album-tab-title">{s.title}</h2>
+                  <p class="album-tab-meta">
+                    <span>{s.tracks.length} 首</span>
+                    {s.totalDuration && <span class="dot">·</span>}
+                    {s.totalDuration && <span>{s.totalDuration}</span>}
+                  </p>
+                </div>
+              </button>
             ))}
           </div>
         </div>
       </section>
-    );
-  })}
 
-  {totalTracks === 0 && (
-    <section class="music-section">
+      {/* Theater Album Player */}
+      <section class="music-theater-section" id="music-theater">
+        <div class="container-wide">
+          <header class="theater-header">
+            <div class="theater-header-main">
+              <div class="theater-eyebrow">
+                <span class="theater-badge" id="th-badge">{initialSection.badge}</span>
+                {initialSection.syncedAt && (
+                  <span class="theater-synced">同步自 YouTube 清單</span>
+                )}
+              </div>
+              <h2 class="theater-title" id="th-title">{initialSection.title}</h2>
+              <p class="theater-subtitle" id="th-subtitle" hidden={!initialSection.subtitle}>
+                {initialSection.subtitle}
+              </p>
+              <div class="theater-novels" id="th-novels" hidden={!initialSection.novels.length}>
+                {initialSection.novels.map((n) => (
+                  <a href={`/novel/${n.slug}/`} class="theater-novel-chip">
+                    → 閱讀《{n.title}》
+                  </a>
+                ))}
+              </div>
+            </div>
+            <div class="theater-header-actions">
+              <a
+                id="th-yt-playlist"
+                class="theater-yt-btn"
+                href={initialSection.playlistUrl || '#'}
+                target="_blank"
+                rel="noopener noreferrer"
+                hidden={!initialSection.playlistUrl}
+              >
+                ↗ 在 YouTube 開啟清單
+              </a>
+            </div>
+          </header>
+
+          <div class="theater-grid">
+            {/* Left Sticky Stage */}
+            <div class="theater-stage-col">
+              <div
+                class={`theater-player-wrap ${initialTrack.vertical ? 'is-vertical' : ''}`}
+                id="theater-player-wrap"
+              >
+                {/* Facade: zero YouTube JS/iframe loaded until user clicks */}
+                <button
+                  type="button"
+                  class="theater-facade"
+                  id="theater-facade"
+                  aria-label={`播放 ${initialTrack.title}`}
+                >
+                  <img
+                    id="theater-facade-img"
+                    class="theater-facade-img"
+                    src={initialTrack.thumbLarge}
+                    data-fallback={initialTrack.thumbFallback}
+                    alt={initialTrack.title}
+                    decoding="async"
+                  />
+                  <span class="theater-facade-play" aria-hidden="true">▶</span>
+                  <span class="theater-facade-badge" aria-hidden="true">YouTube</span>
+                </button>
+
+                {/* Active player mount */}
+                <div class="theater-yt-mount" id="theater-yt-mount" hidden>
+                  <div id="theater-yt-slot"></div>
+                </div>
+              </div>
+
+              {/* Now Playing + Transport */}
+              <div class="theater-now-playing">
+                <div class="np-top">
+                  <span class="np-index" id="np-index">
+                    01 / {String(initialSection.tracks.length).padStart(2, '0')}
+                  </span>
+                  <span class="np-album" id="np-album">{initialSection.title}</span>
+                </div>
+                <h3 class="np-title" id="np-title">{initialTrack.title}</h3>
+                <p class="np-meta" id="np-meta">
+                  {[initialTrack.artist, initialTrack.duration].filter(Boolean).join(' · ')}
+                </p>
+                <p class="np-desc" id="np-desc" hidden={!initialTrack.description}>
+                  {initialTrack.description || ''}
+                </p>
+                <p class="np-novel-row" id="np-novel-row" hidden={!initialTrack.novelSlug || !initialTrack.novelTitle}>
+                  {initialTrack.novelSlug && initialTrack.novelTitle && (
+                    <a id="np-novel-link" href={`/novel/${initialTrack.novelSlug}/`}>
+                      → 進入對應小說《{initialTrack.novelTitle}》
+                    </a>
+                  )}
+                </p>
+
+                <div class="np-controls">
+                  <div class="np-transport">
+                    <button type="button" class="np-btn" id="btn-prev" aria-label="上一首">
+                      ⏮ 上一首
+                    </button>
+                    <button type="button" class="np-btn np-btn-primary" id="btn-play-toggle" aria-label="播放或暫停">
+                      ▶ 播放
+                    </button>
+                    <button type="button" class="np-btn" id="btn-next" aria-label="下一首">
+                      下一首 ⏭
+                    </button>
+                  </div>
+                  <div class="np-extras">
+                    <button
+                      type="button"
+                      class="np-toggle is-on"
+                      id="btn-autoplay"
+                      aria-pressed="true"
+                    >
+                      自動連播：開
+                    </button>
+                    <a
+                      id="np-yt-link"
+                      class="np-yt-link"
+                      href={initialTrack.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      在 YouTube 觀看 ↗
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Right Pre-rendered Tracklists (SEO + instant switching) */}
+            <div class="theater-tracklist-col">
+              {youtubeSections.map((s, sIdx) => (
+                <ol
+                  class="tracklist"
+                  id={`tracklist-${s.id}`}
+                  data-panel-section={s.id}
+                  hidden={sIdx !== 0}
+                >
+                  {s.tracks.map((t, tIdx) => (
+                    <li
+                      class={`track-row ${sIdx === 0 && tIdx === 0 ? 'is-active' : ''}`}
+                      data-track-idx={tIdx}
+                      data-yt-id={t.youtubeId || ''}
+                    >
+                      <button
+                        type="button"
+                        class="track-row-main"
+                        aria-label={`播放第 ${tIdx + 1} 首：${t.title}`}
+                      >
+                        <span class="track-num" aria-hidden="true">
+                          <span class="track-num-text">{String(tIdx + 1).padStart(2, '0')}</span>
+                          <span class="track-num-play">▶</span>
+                        </span>
+                        <span class="track-thumb">
+                          {t.thumbSmall
+                            ? <img src={t.thumbSmall} alt="" loading="lazy" decoding="async" />
+                            : <span class="track-thumb-empty">♪</span>}
+                        </span>
+                        <span class="track-info">
+                          <span class="track-title">{t.title}</span>
+                          {t.description && (
+                            <span class="track-desc">{t.description}</span>
+                          )}
+                        </span>
+                        {t.duration && (
+                          <span class="track-duration">{t.duration}</span>
+                        )}
+                      </button>
+
+                      {(t.inAlbum || (t.novelSlug && t.novelTitle && s.kind === 'collection')) && (
+                        <div class="track-badges">
+                          {t.inAlbum && (
+                            <button
+                              type="button"
+                              class="track-album-badge"
+                              data-jump-section={t.inAlbum.sectionId}
+                              data-jump-yt={t.youtubeId || ''}
+                            >
+                              收錄於 {t.inAlbum.title}
+                            </button>
+                          )}
+                          {t.novelSlug && t.novelTitle && s.kind === 'collection' && (
+                            <a class="track-novel-badge" href={`/novel/${t.novelSlug}/`}>
+                              《{t.novelTitle}》
+                            </a>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+    </Fragment>
+  )}
+
+  {/* Native BGM / MV Section */}
+  {nativeSections.map((section) => (
+    <section class="music-native-section" id={section.id}>
+      <div class="container-wide">
+        <header class="section-header">
+          <h2>{section.title}</h2>
+          {section.subtitle && <p>{section.subtitle}</p>}
+        </header>
+
+        <div class="native-grid">
+          {section.tracks.map((t) => (
+            <article
+              class="native-card"
+              data-track-id={t.id}
+              data-kind="native"
+              data-url={t.url}
+              data-title={t.title}
+              data-cover={t.thumbSmall || ''}
+            >
+              <button type="button" class="native-card-thumb" aria-label={`播放 ${t.title}`}>
+                {t.thumbSmall
+                  ? <img src={t.thumbSmall} alt={t.title} loading="lazy" decoding="async" />
+                  : <div class="native-card-placeholder">♪</div>}
+                <span class="native-card-play" aria-hidden="true">▶</span>
+              </button>
+              <div class="native-card-body">
+                <h3 class="native-card-title">{t.title}</h3>
+                {t.artist && <p class="native-card-meta">{t.artist}</p>}
+                {t.description && <p class="native-card-desc">{t.description}</p>}
+                {t.novelSlug && t.novelTitle && (
+                  <p class="native-card-link">
+                    <a href={`/novel/${t.novelSlug}/`}>→ 進入《{t.novelTitle}》</a>
+                  </p>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+  ))}
+
+  {youtubeSections.length === 0 && nativeSections.length === 0 && (
+    <section class="music-native-section">
       <div class="container-wide">
         <p style="text-align:center; color:var(--color-text-muted); padding:3rem 0;">
           尚未加入任何曲目。請編輯 <code>site/src/data/music.json</code>。
@@ -139,26 +491,6 @@ const hasNative = nativeManifest.length > 0;
       </div>
     </section>
   )}
-
-  {/* YouTube modal player */}
-  <div class="yt-modal" id="yt-modal" hidden role="dialog" aria-modal="true" aria-label="YouTube 播放器">
-    <button type="button" class="yt-modal-backdrop" id="yt-modal-backdrop" aria-label="關閉"></button>
-    <div class="yt-modal-shell" id="yt-modal-shell">
-      <button type="button" class="yt-modal-close" id="yt-modal-close" aria-label="關閉">✕</button>
-      <div class="yt-modal-frame-wrap" id="yt-modal-frame-wrap">
-        <iframe
-          id="yt-modal-frame"
-          class="yt-modal-frame"
-          src=""
-          title="YouTube 播放器"
-          loading="lazy"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          allowfullscreen
-        />
-      </div>
-      <div class="yt-modal-title" id="yt-modal-title"></div>
-    </div>
-  </div>
 
   {hasNative && (
     <div
@@ -187,57 +519,492 @@ const hasNative = nativeManifest.length > 0;
     </div>
   )}
 
+  <script type="application/json" id="music-theater-data" set:html={JSON.stringify(theaterManifest)} is:inline />
+
   <script is:inline>
     (function () {
-      // ===== YouTube modal =====
-      var modal = document.getElementById('yt-modal');
-      var frame = document.getElementById('yt-modal-frame');
-      var frameWrap = document.getElementById('yt-modal-frame-wrap');
-      var titleEl = document.getElementById('yt-modal-title');
-      var backdrop = document.getElementById('yt-modal-backdrop');
-      var closeBtn = document.getElementById('yt-modal-close');
+      var dataEl = document.getElementById('music-theater-data');
+      if (!dataEl) return;
+      var sections;
+      try { sections = JSON.parse(dataEl.textContent || '[]'); }
+      catch (_) { sections = []; }
+      if (!sections.length) return;
 
-      function openYouTube(ytId, title, vertical) {
-        if (!modal || !frame) return;
-        frameWrap.classList.toggle('is-vertical', !!vertical);
-        frame.src = 'https://www.youtube.com/embed/' + ytId + '?autoplay=1&rel=0';
-        titleEl.textContent = title || '';
-        modal.hidden = false;
-        document.documentElement.classList.add('yt-modal-open');
+      var sectionById = {};
+      sections.forEach(function (s) { sectionById[s.id] = s; });
+
+      var activeSectionId = sections[0].id;
+      var activeTrackIdx = 0;
+      var autoplayNext = true;
+      var playerActivated = false; // true after first click to load YouTube
+      var ytPlayer = null;
+      var ytApiLoading = false;
+      var ytApiReady = false;
+      var ytInitFailed = false;
+      var isPlaying = false;
+      var pendingPlayId = null;
+
+      // DOM refs
+      var tabs = document.querySelectorAll('.album-tab');
+      var panels = document.querySelectorAll('.tracklist[data-panel-section]');
+      var thBadge = document.getElementById('th-badge');
+      var thTitle = document.getElementById('th-title');
+      var thSubtitle = document.getElementById('th-subtitle');
+      var thNovels = document.getElementById('th-novels');
+      var thYtPlaylist = document.getElementById('th-yt-playlist');
+
+      var playerWrap = document.getElementById('theater-player-wrap');
+      var facadeBtn = document.getElementById('theater-facade');
+      var facadeImg = document.getElementById('theater-facade-img');
+      var ytMount = document.getElementById('theater-yt-mount');
+      var ytSlot = document.getElementById('theater-yt-slot');
+
+      var npIndex = document.getElementById('np-index');
+      var npAlbum = document.getElementById('np-album');
+      var npTitle = document.getElementById('np-title');
+      var npMeta = document.getElementById('np-meta');
+      var npDesc = document.getElementById('np-desc');
+      var npNovelRow = document.getElementById('np-novel-row');
+      var npYtLink = document.getElementById('np-yt-link');
+
+      var btnPrev = document.getElementById('btn-prev');
+      var btnPlayToggle = document.getElementById('btn-play-toggle');
+      var btnNext = document.getElementById('btn-next');
+      var btnAutoplay = document.getElementById('btn-autoplay');
+
+      // Thumbnail fallback if maxresdefault returns 404 or 120x90 grey stub
+      if (facadeImg) {
+        facadeImg.addEventListener('error', function () {
+          var fb = facadeImg.getAttribute('data-fallback');
+          if (fb && facadeImg.src !== fb) facadeImg.src = fb;
+        });
+        facadeImg.addEventListener('load', function () {
+          var fb = facadeImg.getAttribute('data-fallback');
+          if (fb && facadeImg.naturalWidth > 0 && facadeImg.naturalWidth <= 120 && facadeImg.src !== fb) {
+            facadeImg.src = fb;
+          }
+        });
       }
-      function closeYouTube() {
-        if (!modal || !frame) return;
-        frame.src = '';
-        modal.hidden = true;
-        document.documentElement.classList.remove('yt-modal-open');
+
+      function pad2(n) { return n < 10 ? '0' + n : String(n); }
+
+      function getCurrentSection() {
+        return sectionById[activeSectionId] || sections[0];
       }
-      if (backdrop) backdrop.addEventListener('click', closeYouTube);
-      if (closeBtn) closeBtn.addEventListener('click', closeYouTube);
-      document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && modal && !modal.hidden) closeYouTube();
+
+      function getCurrentTrack() {
+        var s = getCurrentSection();
+        return s.tracks[activeTrackIdx] || s.tracks[0];
+      }
+
+      function updatePlayBtnLabel() {
+        if (!btnPlayToggle) return;
+        btnPlayToggle.textContent = isPlaying ? '❚❚ 暫停' : '▶ 播放';
+      }
+
+      function renderSectionHeader(s) {
+        if (thBadge) {
+          thBadge.textContent = s.badge || '';
+          thBadge.classList.toggle('is-collection', s.kind === 'collection');
+        }
+        if (thTitle) thTitle.textContent = s.title || '';
+        if (thSubtitle) {
+          thSubtitle.textContent = s.subtitle || '';
+          thSubtitle.hidden = !s.subtitle;
+        }
+        if (thNovels) {
+          thNovels.textContent = '';
+          if (s.novels && s.novels.length) {
+            s.novels.forEach(function (n) {
+              var a = document.createElement('a');
+              a.href = '/novel/' + n.slug + '/';
+              a.className = 'theater-novel-chip';
+              a.textContent = '→ 閱讀《' + n.title + '》';
+              thNovels.appendChild(a);
+            });
+            thNovels.hidden = false;
+          } else {
+            thNovels.hidden = true;
+          }
+        }
+        if (thYtPlaylist) {
+          if (s.playlistUrl) {
+            thYtPlaylist.href = s.playlistUrl;
+            thYtPlaylist.hidden = false;
+          } else {
+            thYtPlaylist.hidden = true;
+          }
+        }
+      }
+
+      function renderNowPlaying(s, t, idx) {
+        if (npIndex) npIndex.textContent = pad2(idx + 1) + ' / ' + pad2(s.tracks.length);
+        if (npAlbum) npAlbum.textContent = s.title || '';
+        if (npTitle) npTitle.textContent = t.title || '';
+        if (npMeta) {
+          var metaParts = [];
+          if (t.artist) metaParts.push(t.artist);
+          if (t.duration) metaParts.push(t.duration);
+          npMeta.textContent = metaParts.join(' · ');
+        }
+        if (npDesc) {
+          npDesc.textContent = t.description || '';
+          npDesc.hidden = !t.description;
+        }
+        if (npNovelRow) {
+          npNovelRow.textContent = '';
+          if (t.novelSlug && t.novelTitle) {
+            var link = document.createElement('a');
+            link.id = 'np-novel-link';
+            link.href = '/novel/' + t.novelSlug + '/';
+            link.textContent = '→ 進入對應小說《' + t.novelTitle + '》';
+            npNovelRow.appendChild(link);
+            npNovelRow.hidden = false;
+          } else {
+            npNovelRow.hidden = true;
+          }
+        }
+        if (npYtLink) {
+          npYtLink.href = t.url || '#';
+        }
+        if (playerWrap) {
+          playerWrap.classList.toggle('is-vertical', !!t.vertical);
+        }
+        if (!playerActivated && facadeImg && facadeBtn) {
+          facadeImg.setAttribute('data-fallback', t.thumbFallback || '');
+          facadeImg.src = t.thumbLarge || t.thumbFallback || '';
+          facadeImg.alt = t.title || '';
+          facadeBtn.setAttribute('aria-label', '播放 ' + (t.title || ''));
+        }
+      }
+
+      function highlightTrackRow(sectionId, idx) {
+        var panel = document.getElementById('tracklist-' + sectionId);
+        if (!panel) return;
+        var rows = panel.querySelectorAll('.track-row');
+        var activeRow = null;
+        rows.forEach(function (row) {
+          var match = parseInt(row.getAttribute('data-track-idx') || '-1', 10) === idx;
+          row.classList.toggle('is-active', match);
+          if (match) activeRow = row;
+        });
+        // Keep active row visible inside tracklist container without scrolling outer document
+        if (activeRow && panel.scrollHeight > panel.clientHeight) {
+          var rowTop = activeRow.offsetTop;
+          var rowBottom = rowTop + activeRow.offsetHeight;
+          var viewTop = panel.scrollTop;
+          var viewBottom = viewTop + panel.clientHeight;
+          if (rowTop < viewTop) {
+            panel.scrollTop = rowTop;
+          } else if (rowBottom > viewBottom) {
+            panel.scrollTop = rowBottom - panel.clientHeight;
+          }
+        }
+      }
+
+      function mountPlainIframe(ytId) {
+        if (!ytMount) return;
+        if (facadeBtn) facadeBtn.hidden = true;
+        ytMount.hidden = false;
+        ytMount.innerHTML = '';
+        var iframe = document.createElement('iframe');
+        iframe.className = 'theater-yt-iframe';
+        iframe.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(ytId) + '?autoplay=1&rel=0&playsinline=1';
+        iframe.title = 'YouTube 播放器';
+        iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+        iframe.setAttribute('allowfullscreen', '');
+        ytMount.appendChild(iframe);
+        isPlaying = true;
+        updatePlayBtnLabel();
+      }
+
+      function createOrLoadYtPlayer(ytId) {
+        if (!ytId) return;
+        if (typeof window.__pauseNativeBgm === 'function') window.__pauseNativeBgm();
+
+        if (!playerActivated) {
+          playerActivated = true;
+          if (facadeBtn) facadeBtn.hidden = true;
+          if (ytMount) ytMount.hidden = false;
+        }
+
+        if (ytInitFailed) {
+          mountPlainIframe(ytId);
+          return;
+        }
+
+        if (ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
+          ytPlayer.loadVideoById(ytId);
+          isPlaying = true;
+          updatePlayBtnLabel();
+          return;
+        }
+
+        pendingPlayId = ytId;
+
+        if (ytApiReady && window.YT && window.YT.Player) {
+          initYtPlayer(ytId);
+          return;
+        }
+
+        if (!ytApiLoading) {
+          ytApiLoading = true;
+          var prevReady = window.onYouTubeIframeAPIReady;
+          window.onYouTubeIframeAPIReady = function () {
+            if (typeof prevReady === 'function') prevReady();
+            ytApiReady = true;
+            if (pendingPlayId) {
+              initYtPlayer(pendingPlayId);
+            }
+          };
+          var tag = document.createElement('script');
+          tag.src = 'https://www.youtube.com/iframe_api';
+          tag.async = true;
+          tag.onerror = function () {
+            ytInitFailed = true;
+            if (pendingPlayId) mountPlainIframe(pendingPlayId);
+          };
+          document.head.appendChild(tag);
+
+          // 5s fallback in case iframe_api is blocked or slow
+          setTimeout(function () {
+            if (!ytApiReady && pendingPlayId && !ytPlayer) {
+              ytInitFailed = true;
+              mountPlainIframe(pendingPlayId);
+            }
+          }, 5000);
+        }
+      }
+
+      function initYtPlayer(ytId) {
+        if (!ytSlot || ytPlayer) return;
+        pendingPlayId = null;
+        try {
+          ytPlayer = new window.YT.Player('theater-yt-slot', {
+            host: 'https://www.youtube-nocookie.com',
+            videoId: ytId,
+            playerVars: {
+              autoplay: 1,
+              rel: 0,
+              playsinline: 1,
+            },
+            events: {
+              onReady: function () {
+                isPlaying = true;
+                updatePlayBtnLabel();
+              },
+              onStateChange: function (event) {
+                // 1=PLAYING, 2=PAUSED, 0=ENDED
+                if (event.data === 1) {
+                  if (typeof window.__pauseNativeBgm === 'function') window.__pauseNativeBgm();
+                  isPlaying = true;
+                  updatePlayBtnLabel();
+                } else if (event.data === 2) {
+                  isPlaying = false;
+                  updatePlayBtnLabel();
+                } else if (event.data === 0) {
+                  isPlaying = false;
+                  updatePlayBtnLabel();
+                  if (autoplayNext) {
+                    var sec = getCurrentSection();
+                    if (activeTrackIdx + 1 < sec.tracks.length) {
+                      selectTrack(activeTrackIdx + 1, true);
+                    }
+                  }
+                }
+              },
+              onError: function () {
+                // Fallback to direct nocookie embed if API player errors
+                ytInitFailed = true;
+                ytPlayer = null;
+                mountPlainIframe(getCurrentTrack().youtubeId || ytId);
+              },
+            },
+          });
+        } catch (_) {
+          ytInitFailed = true;
+          mountPlainIframe(ytId);
+        }
+      }
+
+      function selectSection(sectionId, opts) {
+        opts = opts || {};
+        var s = sectionById[sectionId];
+        if (!s) return;
+
+        activeSectionId = s.id;
+        var nextIdx = 0;
+        if (opts.ytId) {
+          for (var i = 0; i < s.tracks.length; i++) {
+            if (s.tracks[i].youtubeId === opts.ytId) {
+              nextIdx = i;
+              break;
+            }
+          }
+        }
+        activeTrackIdx = nextIdx;
+
+        tabs.forEach(function (tab) {
+          var match = tab.getAttribute('data-section-id') === s.id;
+          tab.classList.toggle('is-active', match);
+          tab.setAttribute('aria-selected', match ? 'true' : 'false');
+        });
+        panels.forEach(function (panel) {
+          panel.hidden = panel.getAttribute('data-panel-section') !== s.id;
+        });
+
+        renderSectionHeader(s);
+        var track = getCurrentTrack();
+        renderNowPlaying(s, track, activeTrackIdx);
+        highlightTrackRow(s.id, activeTrackIdx);
+
+        if (opts.updateHash !== false) {
+          try { history.replaceState(null, '', '#' + s.id); } catch (_) {}
+        }
+        if (opts.play || (playerActivated && opts.keepPlayingIfActive !== false && isPlaying)) {
+          if (track.youtubeId) createOrLoadYtPlayer(track.youtubeId);
+        } else if (playerActivated && track.youtubeId && ytPlayer && typeof ytPlayer.cueVideoById === 'function') {
+          ytPlayer.cueVideoById(track.youtubeId);
+          isPlaying = false;
+          updatePlayBtnLabel();
+        }
+      }
+
+      function selectTrack(idx, shouldPlay) {
+        var s = getCurrentSection();
+        if (idx < 0 || idx >= s.tracks.length) return;
+        activeTrackIdx = idx;
+        var t = s.tracks[idx];
+        renderNowPlaying(s, t, idx);
+        highlightTrackRow(s.id, idx);
+        if (shouldPlay && t.youtubeId) {
+          createOrLoadYtPlayer(t.youtubeId);
+        }
+      }
+
+      // Tab clicks
+      tabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          var id = tab.getAttribute('data-section-id');
+          if (id) selectSection(id, { updateHash: true, play: false });
+        });
       });
 
-      // Expose for native handler
-      window.__closeYouTubeModal = closeYouTube;
+      // Track row clicks
+      document.querySelectorAll('.track-row-main').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var row = btn.closest('.track-row');
+          var panel = btn.closest('.tracklist');
+          if (!row || !panel) return;
+          var sId = panel.getAttribute('data-panel-section');
+          var idx = parseInt(row.getAttribute('data-track-idx') || '0', 10);
+          if (sId && sId !== activeSectionId) {
+            selectSection(sId, { updateHash: true, play: false });
+          }
+          selectTrack(idx, true);
+        });
+      });
 
-      // ===== Card click delegate =====
-      var cards = document.querySelectorAll('.music-card');
-      cards.forEach(function (card) {
-        var thumb = card.querySelector('.music-card-thumb');
+      // Cross-album membership badge clicks inside collection
+      document.querySelectorAll('.track-album-badge').forEach(function (badge) {
+        badge.addEventListener('click', function (e) {
+          e.stopPropagation();
+          var targetSec = badge.getAttribute('data-jump-section');
+          var targetYt = badge.getAttribute('data-jump-yt');
+          if (targetSec && sectionById[targetSec]) {
+            selectSection(targetSec, {
+              ytId: targetYt || '',
+              updateHash: true,
+              play: isPlaying,
+            });
+          }
+        });
+      });
+
+      // Facade click
+      if (facadeBtn) {
+        facadeBtn.addEventListener('click', function () {
+          var t = getCurrentTrack();
+          if (t && t.youtubeId) createOrLoadYtPlayer(t.youtubeId);
+        });
+      }
+
+      // Transport controls
+      if (btnPrev) {
+        btnPrev.addEventListener('click', function () {
+          var s = getCurrentSection();
+          var prevIdx = (activeTrackIdx - 1 + s.tracks.length) % s.tracks.length;
+          selectTrack(prevIdx, true);
+        });
+      }
+      if (btnNext) {
+        btnNext.addEventListener('click', function () {
+          var s = getCurrentSection();
+          var nextIdx = (activeTrackIdx + 1) % s.tracks.length;
+          selectTrack(nextIdx, true);
+        });
+      }
+      if (btnPlayToggle) {
+        btnPlayToggle.addEventListener('click', function () {
+          var t = getCurrentTrack();
+          if (!playerActivated) {
+            if (t && t.youtubeId) createOrLoadYtPlayer(t.youtubeId);
+            return;
+          }
+          if (ytPlayer && typeof ytPlayer.getPlayerState === 'function') {
+            var st = ytPlayer.getPlayerState();
+            if (st === 1) {
+              ytPlayer.pauseVideo();
+            } else {
+              if (typeof window.__pauseNativeBgm === 'function') window.__pauseNativeBgm();
+              ytPlayer.playVideo();
+            }
+          } else if (t && t.youtubeId) {
+            createOrLoadYtPlayer(t.youtubeId);
+          }
+        });
+      }
+      if (btnAutoplay) {
+        btnAutoplay.addEventListener('click', function () {
+          autoplayNext = !autoplayNext;
+          btnAutoplay.setAttribute('aria-pressed', autoplayNext ? 'true' : 'false');
+          btnAutoplay.classList.toggle('is-on', autoplayNext);
+          btnAutoplay.textContent = autoplayNext ? '自動連播：開' : '自動連播：關';
+        });
+      }
+
+      // Hash deep-linking
+      function syncFromHash() {
+        var h = (location.hash || '').replace(/^#/, '');
+        if (h && sectionById[h]) {
+          selectSection(h, { updateHash: false, play: false });
+        }
+      }
+      syncFromHash();
+      window.addEventListener('hashchange', syncFromHash);
+
+      // Expose pause hook for native BGM mutual exclusion
+      window.__pauseYouTubeTheater = function () {
+        if (ytPlayer && typeof ytPlayer.pauseVideo === 'function' && isPlaying) {
+          ytPlayer.pauseVideo();
+        } else if (ytInitFailed && ytMount && !ytMount.hidden) {
+          ytMount.innerHTML = '';
+          ytMount.hidden = true;
+          if (facadeBtn) facadeBtn.hidden = false;
+          playerActivated = false;
+          isPlaying = false;
+          updatePlayBtnLabel();
+        }
+      };
+
+      // Native card click delegate
+      document.querySelectorAll('.native-card').forEach(function (card) {
+        var thumb = card.querySelector('.native-card-thumb');
         if (!thumb) return;
         thumb.addEventListener('click', function () {
-          var kind = card.getAttribute('data-kind');
-          var title = card.getAttribute('data-title') || '';
-          if (kind === 'youtube') {
-            var ytId = card.getAttribute('data-yt-id');
-            var vertical = card.getAttribute('data-vertical') === '1';
-            if (ytId) openYouTube(ytId, title, vertical);
-          } else if (kind === 'native') {
-            // Hand off to BGM Dock
-            var id = card.getAttribute('data-track-id');
-            if (typeof window.__bgmPlayById === 'function' && id) {
-              window.__bgmPlayById(id);
-            }
+          var id = card.getAttribute('data-track-id');
+          if (typeof window.__bgmPlayById === 'function' && id) {
+            window.__bgmPlayById(id);
           }
         });
       });
@@ -301,8 +1068,8 @@ const hasNative = nativeManifest.length > 0;
 
       var currentUrl = null;
       function playUrl(url, title, cover) {
-        // Close any YouTube modal first (mutual exclusion)
-        if (typeof window.__closeYouTubeModal === 'function') window.__closeYouTubeModal();
+        // Mutual exclusion with YouTube Theater
+        if (typeof window.__pauseYouTubeTheater === 'function') window.__pauseYouTubeTheater();
 
         if (url === currentUrl && !audio.paused) {
           fadeTo(0, 300, function () { audio.pause(); });
@@ -341,6 +1108,13 @@ const hasNative = nativeManifest.length > 0;
         playUrl(entry.url, entry.title, entry.cover);
       };
 
+      window.__pauseNativeBgm = function () {
+        if (!audio.paused) {
+          fadeTo(0, 250, function () { audio.pause(); });
+          updateToggleUI(false);
+        }
+      };
+
       toggle.addEventListener('click', function () {
         if (!currentUrl) {
           var first = manifest[0];
@@ -348,6 +1122,7 @@ const hasNative = nativeManifest.length > 0;
           return;
         }
         if (audio.paused) {
+          if (typeof window.__pauseYouTubeTheater === 'function') window.__pauseYouTubeTheater();
           var p = audio.play();
           if (p && p.catch) p.catch(function () {});
           fadeTo(muted ? 0 : 0.6, 400);
@@ -382,49 +1157,609 @@ const hasNative = nativeManifest.length > 0;
 
 <style>
   .music-hero {
-    padding: 3rem 0 1.5rem;
+    padding: 2.75rem 0 1.25rem;
     text-align: center;
-  }
-  .music-hero h1 {
-    margin: 0.5rem 0 0.75rem;
-    font-size: clamp(1.75rem, 4vw, 2.5rem);
   }
   .music-hero .hero-badge {
     display: inline-block;
-    padding: 0.25rem 0.75rem;
-    background: var(--color-primary, #4f46e5);
-    color: #fff;
+    padding: 0.25rem 0.85rem;
+    background: var(--color-primary);
+    color: var(--color-bg);
     border-radius: 999px;
-    font-size: 0.875rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+  .music-hero h1 {
+    margin: 0.6rem 0 0.5rem;
+    font-size: clamp(1.75rem, 4vw, 2.4rem);
   }
   .music-hero-stats {
-    color: var(--color-text-muted, #6b7280);
+    color: var(--color-text-muted);
     margin: 0;
+    font-size: 0.95rem;
+  }
+  .music-hero-stats .sep {
+    margin: 0 0.45rem;
+    opacity: 0.5;
   }
 
-  .music-section {
-    padding: 1.5rem 0 2.5rem;
+  /* === Album Selector Shelf === */
+  .album-shelf-section {
+    padding: 0.75rem 0 1.25rem;
+  }
+  .album-shelf {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+  }
+  .album-tab {
+    display: flex;
+    flex-direction: column;
+    text-align: left;
+    padding: 0;
+    background: var(--color-bg);
+    color: var(--color-text);
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    overflow: hidden;
+    cursor: pointer;
+    font-family: inherit;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  }
+  .album-tab:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+    border-color: var(--color-primary);
+  }
+  .album-tab.is-active {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 28%, transparent);
+    background: var(--color-bg-secondary);
+  }
+  .album-tab-cover {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: var(--color-bg-secondary);
+    overflow: hidden;
+  }
+  .album-tab-cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.3s ease;
+  }
+  .album-tab:hover .album-tab-cover img {
+    transform: scale(1.03);
+  }
+  .album-tab-placeholder {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    place-items: center;
+    font-size: 2rem;
+    color: var(--color-text-light);
+    background: var(--color-bg-gradient);
+  }
+  .album-tab-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.82);
+    color: #fff;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+  }
+  .album-tab-badge.is-collection {
+    background: color-mix(in srgb, var(--color-accent) 88%, #000);
+  }
+  .album-tab-body {
+    padding: 0.75rem 0.9rem 0.85rem;
+  }
+  .album-tab-title {
+    margin: 0 0 0.25rem;
+    font-size: 0.95rem;
+    font-weight: 700;
+    line-height: 1.35;
+    color: var(--color-primary);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .album-tab-meta {
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--color-text-muted);
+    display: flex;
+    gap: 0.35rem;
+    font-variant-numeric: tabular-nums;
   }
 
-  .music-grid {
+  /* === Theater Player === */
+  .music-theater-section {
+    padding: 0.5rem 0 2.5rem;
+  }
+  .theater-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 1.25rem;
+    padding: 1.25rem 1.5rem;
+    background: var(--color-bg-secondary);
+    border: 1px solid var(--color-border);
+    border-radius: 14px 14px 0 0;
+    flex-wrap: wrap;
+  }
+  .theater-header-main {
+    flex: 1 1 420px;
+  }
+  .theater-eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-bottom: 0.4rem;
+  }
+  .theater-badge {
+    display: inline-block;
+    padding: 0.15rem 0.6rem;
+    border-radius: 999px;
+    background: var(--color-primary);
+    color: var(--color-bg);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .theater-badge.is-collection {
+    background: var(--color-accent);
+  }
+  .theater-synced {
+    font-size: 0.78rem;
+    color: var(--color-text-muted);
+  }
+  .theater-title {
+    margin: 0 0 0.35rem;
+    font-size: clamp(1.25rem, 2.5vw, 1.65rem);
+  }
+  .theater-subtitle {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: 0.92rem;
+    line-height: 1.55;
+  }
+  .theater-novels {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.7rem;
+  }
+  .theater-novel-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.28rem 0.75rem;
+    border-radius: 999px;
+    border: 1px solid var(--color-border);
+    background: var(--color-bg);
+    color: var(--color-primary);
+    font-size: 0.82rem;
+    font-weight: 600;
+  }
+  .theater-novel-chip:hover {
+    border-color: var(--color-accent);
+    color: var(--color-accent);
+  }
+  .theater-yt-btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.5rem 0.95rem;
+    border-radius: 8px;
+    border: 1px solid var(--color-border);
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-size: 0.85rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .theater-yt-btn:hover {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+  }
+
+  .theater-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    border: 1px solid var(--color-border);
+    border-top: 0;
+    border-radius: 0 0 14px 14px;
+    background: var(--color-bg);
+    overflow: hidden;
+  }
+
+  .theater-stage-col {
+    padding: 1.25rem;
+    border-right: 1px solid var(--color-border-light);
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  @media (min-width: 960px) {
+    .theater-stage-col {
+      position: sticky;
+      top: 76px;
+      align-self: start;
+    }
+  }
+
+  .theater-player-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #000;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .theater-player-wrap.is-vertical {
+    aspect-ratio: 9 / 16;
+    max-width: 340px;
+    margin: 0 auto;
+  }
+
+  .theater-facade {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: #000;
+    cursor: pointer;
+    display: block;
+  }
+  .theater-facade-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.35s ease, filter 0.25s ease;
+  }
+  .theater-facade:hover .theater-facade-img,
+  .theater-facade:focus-visible .theater-facade-img {
+    transform: scale(1.03);
+    filter: brightness(0.85);
+  }
+  .theater-facade-play {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 66px;
+    height: 66px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.66);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    padding-left: 4px;
+    font-size: 1.5rem;
+    transition: background 0.2s ease, transform 0.2s ease;
+  }
+  .theater-facade:hover .theater-facade-play,
+  .theater-facade:focus-visible .theater-facade-play {
+    background: #e11d48;
+    transform: translate(-50%, -50%) scale(1.07);
+  }
+  .theater-facade-badge {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    padding: 0.15rem 0.55rem;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.72);
+    color: #fff;
+    font-size: 0.72rem;
+    letter-spacing: 0.04em;
+  }
+
+  .theater-yt-mount {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .theater-yt-mount :global(iframe),
+  .theater-yt-iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+  }
+
+  /* Now playing */
+  .theater-now-playing {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+  .np-top {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.8rem;
+    color: var(--color-text-muted);
+  }
+  .np-index {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    color: var(--color-accent);
+  }
+  .np-title {
+    margin: 0;
+    font-size: 1.15rem;
+    line-height: 1.4;
+    color: var(--color-primary);
+  }
+  .np-meta {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--color-text-muted);
+  }
+  .np-desc {
+    margin: 0.15rem 0 0;
+    font-size: 0.9rem;
+    color: var(--color-text-secondary);
+    line-height: 1.55;
+  }
+  .np-novel-row {
+    margin: 0.25rem 0 0;
+    font-size: 0.86rem;
+  }
+  .np-novel-row a {
+    color: var(--color-accent);
+    font-weight: 600;
+  }
+
+  .np-controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-top: 0.5rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--color-border-light);
+  }
+  .np-transport,
+  .np-extras {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+  }
+  .np-btn,
+  .np-toggle {
+    padding: 0.42rem 0.8rem;
+    border-radius: 8px;
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-secondary);
+    color: var(--color-text);
+    font-family: inherit;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s, color 0.15s;
+  }
+  .np-btn:hover,
+  .np-toggle:hover {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+  }
+  .np-btn-primary {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: var(--color-bg);
+  }
+  .np-btn-primary:hover {
+    color: var(--color-bg);
+    filter: brightness(1.08);
+  }
+  .np-toggle.is-on {
+    border-color: var(--color-accent);
+    color: var(--color-accent);
+  }
+  .np-yt-link {
+    font-size: 0.82rem;
+    color: var(--color-text-muted);
+    padding: 0.35rem 0.5rem;
+  }
+  .np-yt-link:hover {
+    color: var(--color-accent);
+  }
+
+  /* Tracklist Column */
+  .theater-tracklist-col {
+    background: var(--color-bg);
+    display: flex;
+    flex-direction: column;
+  }
+  .tracklist {
+    list-style: none;
+    margin: 0;
+    padding: 0.5rem;
+    max-height: 620px;
+    overflow-y: auto;
+  }
+  .tracklist[hidden] {
+    display: none;
+  }
+  .track-row {
+    border-radius: 10px;
+    transition: background 0.14s ease;
+    padding: 0.25rem;
+  }
+  .track-row + .track-row {
+    margin-top: 0.15rem;
+  }
+  .track-row:hover {
+    background: var(--color-bg-secondary);
+  }
+  .track-row.is-active {
+    background: color-mix(in srgb, var(--color-accent) 12%, var(--color-bg-secondary));
+  }
+
+  .track-row-main {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0.45rem 0.5rem;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .track-num {
+    width: 24px;
+    flex-shrink: 0;
+    text-align: center;
+    font-size: 0.82rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-muted);
+    font-weight: 600;
+  }
+  .track-num-play {
+    display: none;
+    color: var(--color-accent);
+  }
+  .track-row.is-active .track-num-text {
+    display: none;
+  }
+  .track-row.is-active .track-num-play {
+    display: inline;
+  }
+
+  .track-thumb {
+    width: 64px;
+    height: 36px;
+    flex-shrink: 0;
+    border-radius: 6px;
+    overflow: hidden;
+    background: #000;
+    display: block;
+  }
+  .track-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .track-thumb-empty {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    font-size: 0.9rem;
+  }
+
+  .track-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+  .track-title {
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--color-text);
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .track-row.is-active .track-title {
+    color: var(--color-primary);
+  }
+  .track-desc {
+    font-size: 0.78rem;
+    color: var(--color-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .track-duration {
+    flex-shrink: 0;
+    font-size: 0.8rem;
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+    padding-left: 0.25rem;
+  }
+
+  .track-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding: 0 0.5rem 0.4rem 3.1rem;
+  }
+  .track-album-badge,
+  .track-novel-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.14rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    font-family: inherit;
+    line-height: 1.4;
+  }
+  .track-album-badge {
+    border: 1px solid var(--color-accent);
+    background: transparent;
+    color: var(--color-accent);
+    cursor: pointer;
+  }
+  .track-album-badge:hover {
+    background: var(--color-accent);
+    color: #fff;
+  }
+  .track-novel-badge {
+    border: 1px solid var(--color-border);
+    background: var(--color-bg);
+    color: var(--color-text-secondary);
+  }
+  .track-novel-badge:hover {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+  }
+
+  /* === Native BGM Section === */
+  .music-native-section {
+    padding: 1.5rem 0 3rem;
+  }
+  .native-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 1.5rem;
+    gap: 1.25rem;
   }
-
-  .music-card {
-    background: var(--color-card-bg, #fff);
-    border: 1px solid var(--color-border-light, #e5e7eb);
+  .native-card {
+    background: var(--color-bg);
+    border: 1px solid var(--color-border);
     border-radius: 12px;
     overflow: hidden;
     transition: transform 0.2s, box-shadow 0.2s;
   }
-  .music-card:hover {
+  .native-card:hover {
     transform: translateY(-2px);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+    box-shadow: var(--shadow-md);
   }
-
-  .music-card-thumb {
+  .native-card-thumb {
     position: relative;
     display: block;
     width: 100%;
@@ -435,172 +1770,105 @@ const hasNative = nativeManifest.length > 0;
     aspect-ratio: 16 / 9;
     overflow: hidden;
   }
-  .music-card.is-vertical .music-card-thumb {
-    aspect-ratio: 9 / 16;
-    max-height: 360px;
-  }
-  .music-card-thumb img {
+  .native-card-thumb img {
     width: 100%;
     height: 100%;
     object-fit: cover;
     transition: transform 0.3s, opacity 0.2s;
   }
-  .music-card:hover .music-card-thumb img {
+  .native-card:hover .native-card-thumb img {
     transform: scale(1.04);
     opacity: 0.85;
   }
-  .music-card-thumb-placeholder {
+  .native-card-placeholder {
     width: 100%;
     height: 100%;
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 3rem;
-    color: rgba(255, 255, 255, 0.5);
-    background: linear-gradient(135deg, #4f46e5, #7c3aed);
+    color: rgba(255, 255, 255, 0.7);
+    background: linear-gradient(135deg, #1e3a5f, #0d9488);
   }
-  .music-card-play {
+  .native-card-play {
     position: absolute;
     inset: 0;
     margin: auto;
-    width: 56px;
-    height: 56px;
+    width: 52px;
+    height: 52px;
     border-radius: 50%;
-    background: rgba(0, 0, 0, 0.6);
+    background: rgba(0, 0, 0, 0.62);
     color: #fff;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.5rem;
+    font-size: 1.35rem;
     padding-left: 4px;
     pointer-events: none;
-    opacity: 0.85;
-    transition: opacity 0.2s, transform 0.2s;
   }
-  .music-card:hover .music-card-play {
-    opacity: 1;
-    transform: scale(1.08);
+  .native-card-body {
+    padding: 0.85rem 1rem 1rem;
   }
-  .music-card-badge {
-    position: absolute;
-    top: 8px;
-    left: 8px;
-    background: rgba(255, 0, 0, 0.9);
-    color: #fff;
-    font-size: 0.7rem;
-    padding: 2px 6px;
-    border-radius: 4px;
-    letter-spacing: 0.05em;
-    pointer-events: none;
-  }
-
-  .music-card-body {
-    padding: 0.875rem 1rem 1rem;
-  }
-  .music-card-title {
+  .native-card-title {
     margin: 0 0 0.25rem;
-    font-size: 1.05rem;
+    font-size: 1.02rem;
     font-weight: 600;
   }
-  .music-card-meta {
+  .native-card-meta {
     margin: 0;
-    color: var(--color-text-muted, #6b7280);
-    font-size: 0.85rem;
-    display: flex;
-    gap: 0.4rem;
-    flex-wrap: wrap;
+    color: var(--color-text-muted);
+    font-size: 0.84rem;
   }
-  .music-card-meta .dot { opacity: 0.5; }
-  .music-card-desc {
-    margin: 0.5rem 0 0;
-    color: var(--color-text, #374151);
-    font-size: 0.875rem;
+  .native-card-desc {
+    margin: 0.45rem 0 0;
+    color: var(--color-text-secondary);
+    font-size: 0.86rem;
     line-height: 1.5;
   }
-  .music-card-link-row {
+  .native-card-link {
     margin: 0.5rem 0 0;
     font-size: 0.85rem;
   }
-  .music-card-link-row a {
-    color: var(--color-primary, #4f46e5);
-    text-decoration: none;
-  }
-  .music-card-link-row a:hover { text-decoration: underline; }
 
-  /* YouTube modal */
-  :global(html.yt-modal-open) { overflow: hidden; }
-  .yt-modal {
-    position: fixed;
-    inset: 0;
-    z-index: 1000;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .yt-modal[hidden] { display: none; }
-  .yt-modal-backdrop {
-    position: absolute;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.8);
-    border: 0;
-    cursor: pointer;
-  }
-  .yt-modal-shell {
-    position: relative;
-    z-index: 1;
-    width: min(92vw, 1100px);
-    max-height: 92vh;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-  .yt-modal-frame-wrap {
-    position: relative;
-    width: 100%;
-    aspect-ratio: 16 / 9;
-    background: #000;
-    border-radius: 8px;
-    overflow: hidden;
-  }
-  .yt-modal-frame-wrap.is-vertical {
-    aspect-ratio: 9 / 16;
-    max-width: min(56vh, 100%);
-    margin: 0 auto;
-  }
-  .yt-modal-frame {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    border: 0;
-  }
-  .yt-modal-close {
-    position: absolute;
-    top: -2.25rem;
-    right: 0;
-    width: 32px;
-    height: 32px;
-    background: rgba(255, 255, 255, 0.15);
-    color: #fff;
-    border: 0;
-    border-radius: 50%;
-    cursor: pointer;
-    font-size: 1rem;
-  }
-  .yt-modal-close:hover { background: rgba(255, 255, 255, 0.3); }
-  .yt-modal-title {
-    color: #fff;
-    text-align: center;
-    font-size: 0.95rem;
-    opacity: 0.9;
-  }
-
-  @media (max-width: 600px) {
-    .music-grid {
-      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-      gap: 1rem;
+  @media (max-width: 959px) {
+    .album-shelf {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .music-card-title { font-size: 0.95rem; }
-    .yt-modal-close { top: 0.5rem; right: 0.5rem; background: rgba(0, 0, 0, 0.6); }
+    .theater-grid {
+      grid-template-columns: 1fr;
+    }
+    .theater-stage-col {
+      border-right: 0;
+      border-bottom: 1px solid var(--color-border-light);
+    }
+    .tracklist {
+      max-height: 440px;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .album-shelf {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.75rem;
+    }
+    .album-tab-body {
+      padding: 0.6rem 0.7rem;
+    }
+    .album-tab-title {
+      font-size: 0.86rem;
+    }
+    .theater-header {
+      padding: 1rem;
+    }
+    .theater-stage-col {
+      padding: 0.9rem;
+    }
+    .track-thumb {
+      width: 52px;
+      height: 30px;
+    }
+    .track-badges {
+      padding-left: 2.3rem;
+    }
   }
 </style>

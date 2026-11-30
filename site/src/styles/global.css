@@ -769,6 +769,222 @@ a:hover {
   .book-intro { padding: 1.3rem 1.2rem; }
 }
 
+/* === 小說原聲帶卡片與可展開播放器 === */
+.novel-ost-list {
+  margin: 1.5rem 0 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.novel-ost-card {
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  padding: 1.15rem 1.35rem;
+}
+
+.novel-ost-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.novel-ost-info {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.novel-ost-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.35rem;
+  font-size: 0.8rem;
+}
+
+.novel-ost-badge {
+  display: inline-block;
+  padding: 0.14rem 0.55rem;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.75rem;
+}
+
+html[data-theme="dark"] .novel-ost-badge {
+  color: #0f172a;
+}
+
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) .novel-ost-badge {
+    color: #0f172a;
+  }
+}
+
+.novel-ost-meta {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.novel-ost-title {
+  margin: 0 0 0.25rem;
+  font-size: 1.1rem;
+  color: var(--color-primary);
+}
+
+.novel-ost-sub {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
+.novel-ost-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.novel-ost-toggle {
+  padding: 0.48rem 0.95rem;
+  border-radius: 8px;
+  border: 1px solid var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-bg);
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+
+.novel-ost-toggle:hover {
+  filter: brightness(1.1);
+}
+
+.novel-ost-link {
+  padding: 0.45rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-primary);
+  font-size: 0.86rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.novel-ost-link:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.novel-ost-drawer {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.novel-ost-drawer[hidden] {
+  display: none;
+}
+
+.novel-ost-player {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: 8px;
+  overflow: hidden;
+  margin-bottom: 0.85rem;
+}
+
+.novel-ost-player iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.novel-ost-tracks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.novel-ost-track-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.45rem 0.65rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 0.88rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.novel-ost-track-btn:hover {
+  background: var(--color-bg);
+}
+
+.novel-ost-track.is-active .novel-ost-track-btn {
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--color-bg));
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.novel-ost-track-num {
+  width: 24px;
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.82rem;
+}
+
+.novel-ost-track.is-active .novel-ost-track-num {
+  color: var(--color-accent);
+}
+
+.novel-ost-track-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-ost-track-dur {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.novel-ost-footer {
+  margin: 0.75rem 0 0;
+  font-size: 0.84rem;
+  text-align: right;
+}
+
+@media (max-width: 640px) {
+  .novel-ost-card { padding: 1rem; }
+}
+
 .chapter-content {
   font-size: var(--reader-font-size);
   line-height: 2;

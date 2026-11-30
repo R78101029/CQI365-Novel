@@ -1,5 +1,17 @@
 {
   "_schema": {
+    "section": {
+      "id": "unique slug, kebab-case",
+      "kind": "album | collection | native",
+      "albumNumber": "可省略，如 '1st Album'",
+      "title": "專輯或歌單標題",
+      "subtitle": "副標題或簡介",
+      "playlistId": "可省略；YouTube 播放清單 ID，供 sync-music.mjs 同步與連播",
+      "novelSlugs": "可省略；對應的小說 slug 陣列",
+      "cover": "可省略；專輯封面圖（預設取對應小說封面或首曲縮圖）",
+      "syncedAt": "YYYY-MM-DD；最近一次由 sync-music.mjs 同步的日期",
+      "tracks": "曲目陣列"
+    },
     "track": {
       "id": "unique slug, kebab-case",
       "title": "曲名（中文或英文）",
@@ -14,145 +26,16 @@
   },
   "sections": [
     {
-      "id": "soundtrack",
-      "title": "小說原聲帶｜那些來不及說出口的歌",
-      "subtitle": "Hugo Lin 林雨果 · 為原創小說創作的主題曲、片尾曲與角色歌",
-      "tracks": [
-        {
-          "id": "yt-bailu-chengshuang-ending",
-          "title": "我把愛藏在最冷的地方",
-          "artist": "Hugo Lin 林雨果",
-          "kind": "youtube",
-          "url": "https://www.youtube.com/watch?v=9Ah6Sy6Ruys",
-          "duration": "0:23",
-          "description": "《白露成霜》片尾曲。",
-          "novelSlug": "FrozenInForesight"
-        },
-        {
-          "id": "yt-yizhidouzai",
-          "title": "一直都在",
-          "artist": "Hugo Lin 林雨果",
-          "kind": "youtube",
-          "url": "https://www.youtube.com/watch?v=ZZm8PihCzDI",
-          "duration": "3:46",
-          "description": "你一直都在，從未走遠。林雨果原創抒情歌。"
-        },
-        {
-          "id": "yt-modaozuimo",
-          "title": "墨到最末",
-          "artist": "Hugo Lin 林雨果",
-          "kind": "youtube",
-          "url": "https://www.youtube.com/watch?v=1W1ZnrqG0fU",
-          "duration": "3:46",
-          "description": "沒有重逢，也沒有以後。獻給每一個在黑夜裡終於放下的你。",
-          "novelSlug": "NotWavingButDrowning"
-        },
-        {
-          "id": "yt-huiyin",
-          "title": "回音",
-          "artist": "Hugo Lin 林雨果",
-          "kind": "youtube",
-          "url": "https://www.youtube.com/watch?v=fBNzBoWFyOU",
-          "duration": "3:49",
-          "description": "原來最痛的愛情，是你在我身邊，我卻從沒抵達你。"
-        },
-        {
-          "id": "yt-haimeidakai",
-          "title": "還沒打開",
-          "artist": "Hugo Lin 林雨果",
-          "kind": "youtube",
-          "url": "https://www.youtube.com/watch?v=-wl9EaSLh_c",
-          "duration": "4:03",
-          "description": "怕一拆開，就再也不能重來。獻給那些來不及告別的遺憾。"
-        },
-        {
-          "id": "yt-meimingzideMao",
-          "title": "沒名字的貓",
-          "artist": "Hugo Lin 林雨果",
-          "kind": "youtube",
-          "url": "https://www.youtube.com/watch?v=jJi6ydOnzk0",
-          "duration": "3:44",
-          "description": "KTV 直屏歌詞版【治癒女聲】。"
-        },
-        {
-          "id": "yt-bailu-weixi-theme",
-          "title": "白露未晞｜原創主題曲",
-          "artist": "Hugo Lin 林雨果",
-          "kind": "youtube",
-          "url": "https://www.youtube.com/watch?v=JWAiRf0UB1I",
-          "duration": "4:25",
-          "description": "Official Lyric Video。一首寫給錯過、重來與終於被看見的歌。",
-          "novelSlug": "LostInRetrospect"
-        },
-        {
-          "id": "yt-xingbulai",
-          "title": "醒不來的幻影",
-          "artist": "Hugo Lin 林雨果",
-          "kind": "youtube",
-          "url": "https://www.youtube.com/watch?v=_RwoOxI3Iec",
-          "duration": "4:19",
-          "description": "男女對唱虐心情歌。越想忘記，越記得你姓名。"
-        },
-        {
-          "id": "yt-yuetaoyueqingxi",
-          "title": "越逃越清晰",
-          "artist": "Hugo Lin 林雨果",
-          "kind": "youtube",
-          "url": "https://www.youtube.com/watch?v=80g_CnMG0c4",
-          "duration": "4:06",
-          "description": "男女對唱虐心情歌。越想逃離，越清晰。"
-        },
-        {
-          "id": "yt-howcouldiletyougo",
-          "title": "How Could I Let You Go",
-          "artist": "Hugo Lin 林雨果",
-          "kind": "youtube",
-          "url": "https://www.youtube.com/watch?v=C_rTUv02W5g",
-          "duration": "3:13",
-          "description": "你不回頭，我還站在雨中。悲傷情歌。"
-        },
-        {
-          "id": "yt-dayu",
-          "title": "大雨讓思念變得透明",
-          "artist": "Hugo Lin 林雨果",
-          "kind": "youtube",
-          "url": "https://www.youtube.com/watch?v=f_1s5AW9QzM",
-          "duration": "4:10",
-          "description": "失戀虐心情歌。越想忘記，卻越看得清。"
-        },
-        {
-          "id": "yt-huan",
-          "title": "還",
-          "artist": "Hugo Lin 林雨果",
-          "kind": "youtube",
-          "url": "https://www.youtube.com/watch?v=hqzoCBCxMrc",
-          "duration": "4:07",
-          "description": "我把誓言還給你，把明天還給自己。背叛後的清醒離開。"
-        },
-        {
-          "id": "yt-buzai",
-          "title": "不再",
-          "artist": "Hugo Lin 林雨果",
-          "kind": "youtube",
-          "url": "https://www.youtube.com/watch?v=-AN3rQ2qIMc",
-          "duration": "3:34",
-          "description": "我把自己還給我，不再替你痛了。清醒離開的失戀情歌。"
-        },
-        {
-          "id": "yt-wobazijihuangeiwo",
-          "title": "我把自己還給我",
-          "artist": "Hugo Lin 林雨果",
-          "kind": "youtube",
-          "url": "https://www.youtube.com/watch?v=S_bGHIozTvE",
-          "duration": "3:24",
-          "description": "不再替你痛了。放過自己，才是最後的清醒。"
-        }
-      ]
-    },
-    {
       "id": "bailu-ost",
-      "title": "《白露未晞》×《白露成霜》原聲帶",
+      "kind": "album",
+      "albumNumber": "1st Album",
+      "title": "《白露未晞已成霜》原聲帶",
       "subtitle": "同一段婚姻，同一場病，兩個視角。八首章節插曲男女聲交錯，末二首同名主題曲對唱。作詞：林雨果／編曲・演唱：AI 生成（Mureka）",
+      "playlistId": "PLZ928J5AFm7c",
+      "novelSlugs": [
+        "LostInRetrospect",
+        "FrozenInForesight"
+      ],
       "tracks": [
         {
           "id": "yt-kongfangzi",
@@ -254,10 +137,554 @@
           "description": "主題曲 Lost in Retrospect。與〈白露成霜〉同名互文，同一段婚姻的另一面。",
           "novelSlug": "LostInRetrospect"
         }
-      ]
+      ],
+      "syncedAt": "2026-11-30"
+    },
+    {
+      "id": "iris-2040-ost",
+      "kind": "album",
+      "albumNumber": "2nd Album",
+      "title": "《局部正確》2040IRIS 概念專輯",
+      "subtitle": "九首關於「每一步都對，卻走到了那裡」的歌。對應《2040IRIS》三部曲。",
+      "playlistId": "PLS0VxXoZ_NoY",
+      "novelSlugs": [
+        "2040Iris"
+      ],
+      "tracks": [
+        {
+          "id": "yt-XY0oH--mnsI",
+          "title": "【聲明】《局部正確》01 ｜說出口的，才算數 📋",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=XY0oH--mnsI",
+          "duration": "3:43",
+          "novelSlug": "2040Iris"
+        },
+        {
+          "id": "yt-z5eKHkPCbvg",
+          "title": "【綠燈】《局部正確》02 ｜一路都是綠燈，沒有人踩過煞車 🟢",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=z5eKHkPCbvg",
+          "duration": "4:16",
+          "novelSlug": "2040Iris"
+        },
+        {
+          "id": "yt-A6ISSctygWs",
+          "title": "【退讓】《局部正確》03 ｜最溫柔的那一天，路斷了 🕯️",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=A6ISSctygWs",
+          "duration": "4:15",
+          "novelSlug": "2040Iris"
+        },
+        {
+          "id": "yt-abRN-KK6R98",
+          "title": "【散會】《局部正確》04 ｜燈還亮著，沒有人在燈下 🪑",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=abRN-KK6R98",
+          "duration": "4:10",
+          "novelSlug": "2040Iris"
+        },
+        {
+          "id": "yt-2eue6zc92yA",
+          "title": "【調閱】《局部正確》05 ｜每一份都完整，每一份都無缺 🗃️",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=2eue6zc92yA",
+          "duration": "3:42",
+          "novelSlug": "2040Iris"
+        },
+        {
+          "id": "yt-OwKuoeFBe5M",
+          "title": "【都沒有錯】《局部正確》06 ｜把對的疊起來，疊出一個錯 ⚙️",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=OwKuoeFBe5M",
+          "duration": "2:54",
+          "novelSlug": "2040Iris"
+        },
+        {
+          "id": "yt-V334-1x-67U",
+          "title": "【調閱】 Remix 《局部正確》07 ｜每一份都完整，每一份都無缺 🗃️",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=V334-1x-67U",
+          "duration": "4:02",
+          "novelSlug": "2040Iris"
+        },
+        {
+          "id": "yt-Pore3rbwSKI",
+          "title": "【在場】《局部正確》08｜我什麼都沒做，所以我什麼都記得 🤍",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=Pore3rbwSKI",
+          "duration": "4:30",
+          "novelSlug": "2040Iris"
+        },
+        {
+          "id": "yt-nOlBbI9PN2w",
+          "title": "【餘光】《局部正確》09 ｜他留了一點不照亮任何地方的光 🌧️",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=nOlBbI9PN2w",
+          "duration": "4:37",
+          "novelSlug": "2040Iris"
+        },
+        {
+          "id": "yt-7Pxu9E1HUXc",
+          "title": "【信使】《局部正確》10 ｜我把話帶到，只是把話帶到 ✨",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=7Pxu9E1HUXc",
+          "duration": "3:58",
+          "novelSlug": "2040Iris"
+        }
+      ],
+      "syncedAt": "2026-11-30"
+    },
+    {
+      "id": "halffinished-ost",
+      "kind": "album",
+      "albumNumber": "3rd Album",
+      "title": "《Half-Finished》半成品原聲帶",
+      "subtitle": "林雨果第三張小說專輯，也是第一張全英文專輯。對應《半成品》。",
+      "playlistId": "PLdoB4TPQjdcE",
+      "novelSlugs": [
+        "HalfFinished"
+      ],
+      "tracks": [
+        {
+          "id": "yt-ROLcnco2zWk",
+          "title": "【Mm】Half-Finished (半成品) #01 | Hugo Lin",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=ROLcnco2zWk",
+          "duration": "3:28",
+          "novelSlug": "HalfFinished"
+        },
+        {
+          "id": "yt-yoi4OdUJSnQ",
+          "title": "【I Finish It】Half-Finished (半成品) #02 | Hugo Lin",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=yoi4OdUJSnQ",
+          "duration": "3:55",
+          "novelSlug": "HalfFinished"
+        },
+        {
+          "id": "yt-nPPA8DXYo0M",
+          "title": "【Addressee】Half-Finished (半成品) #03 | Hugo Lin",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=nPPA8DXYo0M",
+          "duration": "3:33",
+          "novelSlug": "HalfFinished"
+        },
+        {
+          "id": "yt-YdA395GxH6k",
+          "title": "【Evidence】Half-Finished (半成品) #04 | Hugo Lin",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=YdA395GxH6k",
+          "duration": "4:06",
+          "novelSlug": "HalfFinished"
+        },
+        {
+          "id": "yt-BnqH8mprB64",
+          "title": "【See You Next Time】Half-Finished (半成品) #05 | Hugo Lin",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=BnqH8mprB64",
+          "duration": "3:29",
+          "novelSlug": "HalfFinished"
+        },
+        {
+          "id": "yt-aCvpR7r9gdo",
+          "title": "【Tomorrow】Half-Finished (半成品) #06 | Hugo Lin",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=aCvpR7r9gdo",
+          "duration": "3:37",
+          "novelSlug": "HalfFinished"
+        },
+        {
+          "id": "yt-NKRg029N4Ec",
+          "title": "【The Light Across】Half-Finished (半成品) #07 | Hugo Lin",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=NKRg029N4Ec",
+          "duration": "2:33",
+          "novelSlug": "HalfFinished"
+        }
+      ],
+      "syncedAt": "2026-11-30"
+    },
+    {
+      "id": "collection",
+      "kind": "collection",
+      "title": "林雨果創作集｜主題曲、插曲與角色歌",
+      "subtitle": "原著小說主題曲、插曲、角色歌與獨立原創作品總集。",
+      "playlistId": "PL_qn2LlWPMPUVZwOGXz2TqgzaFQmhNBKN",
+      "tracks": [
+        {
+          "id": "yt-a_bRaAn5SzI",
+          "title": "《天亮之前》｜世界熄滅，愛不熄滅｜原創末日搖滾單曲",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=a_bRaAn5SzI",
+          "duration": "4:12"
+        },
+        {
+          "id": "yt-abRN-KK6R98",
+          "title": "【散會】《局部正確》04 ｜燈還亮著，沒有人在燈下 🪑",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=abRN-KK6R98",
+          "duration": "4:10"
+        },
+        {
+          "id": "yt-YdA395GxH6k",
+          "title": "【Evidence】Half-Finished (半成品) #04 | Hugo Lin",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=YdA395GxH6k",
+          "duration": "4:06"
+        },
+        {
+          "id": "yt-nPPA8DXYo0M",
+          "title": "【Addressee】Half-Finished (半成品) #03 | Hugo Lin",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=nPPA8DXYo0M",
+          "duration": "3:33"
+        },
+        {
+          "id": "yt-yoi4OdUJSnQ",
+          "title": "【I Finish It】Half-Finished (半成品) #02 | Hugo Lin",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=yoi4OdUJSnQ",
+          "duration": "3:55"
+        },
+        {
+          "id": "yt-ROLcnco2zWk",
+          "title": "【Mm】Half-Finished (半成品) #01 | Hugo Lin",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=ROLcnco2zWk",
+          "duration": "3:28"
+        },
+        {
+          "id": "yt-BnqH8mprB64",
+          "title": "【See You Next Time】Half-Finished (半成品) #05 | Hugo Lin",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=BnqH8mprB64",
+          "duration": "3:29"
+        },
+        {
+          "id": "yt-aCvpR7r9gdo",
+          "title": "【Tomorrow】Half-Finished (半成品) #06 | Hugo Lin",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=aCvpR7r9gdo",
+          "duration": "3:37"
+        },
+        {
+          "id": "yt-NKRg029N4Ec",
+          "title": "【The Light Across】Half-Finished (半成品) #07 | Hugo Lin",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=NKRg029N4Ec",
+          "duration": "2:33"
+        },
+        {
+          "id": "yt-7Pxu9E1HUXc",
+          "title": "【信使】《局部正確》10 ｜我把話帶到，只是把話帶到 ✨",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=7Pxu9E1HUXc",
+          "duration": "3:58"
+        },
+        {
+          "id": "yt-nOlBbI9PN2w",
+          "title": "【餘光】《局部正確》09 ｜他留了一點不照亮任何地方的光 🌧️",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=nOlBbI9PN2w",
+          "duration": "4:37"
+        },
+        {
+          "id": "yt-OwKuoeFBe5M",
+          "title": "【都沒有錯】《局部正確》06 ｜把對的疊起來，疊出一個錯 ⚙️",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=OwKuoeFBe5M",
+          "duration": "2:54"
+        },
+        {
+          "id": "yt-Pore3rbwSKI",
+          "title": "【在場】《局部正確》08｜我什麼都沒做，所以我什麼都記得 🤍",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=Pore3rbwSKI",
+          "duration": "4:30"
+        },
+        {
+          "id": "yt-V334-1x-67U",
+          "title": "【調閱】 Remix 《局部正確》07 ｜每一份都完整，每一份都無缺 🗃️",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=V334-1x-67U",
+          "duration": "4:02"
+        },
+        {
+          "id": "yt-2eue6zc92yA",
+          "title": "【調閱】《局部正確》05 ｜每一份都完整，每一份都無缺 🗃️",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=2eue6zc92yA",
+          "duration": "3:42"
+        },
+        {
+          "id": "yt-A6ISSctygWs",
+          "title": "【退讓】《局部正確》03 ｜最溫柔的那一天，路斷了 🕯️",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=A6ISSctygWs",
+          "duration": "4:15"
+        },
+        {
+          "id": "yt-z5eKHkPCbvg",
+          "title": "【綠燈】《局部正確》02 ｜一路都是綠燈，沒有人踩過煞車 🟢",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=z5eKHkPCbvg",
+          "duration": "4:16"
+        },
+        {
+          "id": "yt-XY0oH--mnsI",
+          "title": "【聲明】《局部正確》01 ｜說出口的，才算數 📋",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=XY0oH--mnsI",
+          "duration": "3:43"
+        },
+        {
+          "id": "yt-S3AfCfw3l6Y",
+          "title": "【白露未晞】《白露未晞 x 白露成霜》主題曲 Lost in Retrospect",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=S3AfCfw3l6Y",
+          "duration": "4:17"
+        },
+        {
+          "id": "yt-WSd9yrN1ut0",
+          "title": "【白露成霜】《白露未晞 x 白露成霜》主題曲 Frozen in Foresight",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=WSd9yrN1ut0",
+          "duration": "4:14"
+        },
+        {
+          "id": "yt-rDO9bDQ6RJs",
+          "title": "【一步】《白露未晞 x 白露成霜》插曲07 One Step",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=rDO9bDQ6RJs",
+          "duration": "4:17"
+        },
+        {
+          "id": "yt-9LbQp4XYJpo",
+          "title": "【原創歌曲】點播 — 用五首老歌，說一句沒說出口的話",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=9LbQp4XYJpo",
+          "duration": "4:31"
+        },
+        {
+          "id": "yt-ugDYFJhEf34",
+          "title": "【未寄】｜《白露未晞 x 白露成霜》插曲06 Unsent",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=ugDYFJhEf34",
+          "duration": "3:51"
+        },
+        {
+          "id": "yt-VrOyfhahcgk",
+          "title": "【藍一抹】《白露未晞 x 白露成霜》插曲 04 A Stoke of Blue",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=VrOyfhahcgk",
+          "duration": "4:02"
+        },
+        {
+          "id": "yt-vwDYBRYb3tI",
+          "title": "【那扇門】 《白露未晞 x 白露成霜》插曲 02 The Door",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=vwDYBRYb3tI",
+          "duration": "4:04"
+        },
+        {
+          "id": "yt-uV8EUtI6wWM",
+          "title": "【斑馬線】《白露未晞 x 白露成霜》插曲 08 Cross Road",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=uV8EUtI6wWM",
+          "duration": "4:24"
+        },
+        {
+          "id": "yt-Qi-oZGG8Mbc",
+          "title": "【逆光】《白露未晞 x 白露成霜》插曲 03 Against the Light",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=Qi-oZGG8Mbc",
+          "duration": "4:33"
+        },
+        {
+          "id": "yt-9nO2rTgix3s",
+          "title": "【空房子】《白露未晞 x 白露成霜》插曲 01　An Empty House",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=9nO2rTgix3s",
+          "duration": "4:16"
+        },
+        {
+          "id": "yt-W-5SmMt54Rg",
+          "title": "【齒輪】《白露未晞 x 白露成霜》插曲 05　Gears",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=W-5SmMt54Rg",
+          "duration": "3:58"
+        },
+        {
+          "id": "yt-wobazijihuangeiwo",
+          "title": "我把自己還給我",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=S_bGHIozTvE",
+          "duration": "3:24",
+          "description": "不再替你痛了。放過自己，才是最後的清醒。"
+        },
+        {
+          "id": "yt-buzai",
+          "title": "不再",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=-AN3rQ2qIMc",
+          "duration": "3:34",
+          "description": "我把自己還給我，不再替你痛了。清醒離開的失戀情歌。"
+        },
+        {
+          "id": "yt-huan",
+          "title": "還",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=hqzoCBCxMrc",
+          "duration": "4:07",
+          "description": "我把誓言還給你，把明天還給自己。背叛後的清醒離開。"
+        },
+        {
+          "id": "yt-dayu",
+          "title": "大雨讓思念變得透明",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=f_1s5AW9QzM",
+          "duration": "4:10",
+          "description": "失戀虐心情歌。越想忘記，卻越看得清。"
+        },
+        {
+          "id": "yt-howcouldiletyougo",
+          "title": "How Could I Let You Go",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=C_rTUv02W5g",
+          "duration": "3:13",
+          "description": "你不回頭，我還站在雨中。悲傷情歌。"
+        },
+        {
+          "id": "yt-yuetaoyueqingxi",
+          "title": "越逃越清晰",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=80g_CnMG0c4",
+          "duration": "4:06",
+          "description": "男女對唱虐心情歌。越想逃離，越清晰。"
+        },
+        {
+          "id": "yt-xingbulai",
+          "title": "醒不來的幻影",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=_RwoOxI3Iec",
+          "duration": "4:19",
+          "description": "男女對唱虐心情歌。越想忘記，越記得你姓名。"
+        },
+        {
+          "id": "yt-yizhidouzai",
+          "title": "一直都在",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=ZZm8PihCzDI",
+          "duration": "3:46",
+          "description": "你一直都在，從未走遠。林雨果原創抒情歌。"
+        },
+        {
+          "id": "yt-modaozuimo",
+          "title": "墨到最末",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=1W1ZnrqG0fU",
+          "duration": "3:46",
+          "description": "沒有重逢，也沒有以後。獻給每一個在黑夜裡終於放下的你。",
+          "novelSlug": "NotWavingButDrowning"
+        },
+        {
+          "id": "yt-huiyin",
+          "title": "回音",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=fBNzBoWFyOU",
+          "duration": "3:49",
+          "description": "原來最痛的愛情，是你在我身邊，我卻從沒抵達你。"
+        },
+        {
+          "id": "yt-haimeidakai",
+          "title": "還沒打開",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=-wl9EaSLh_c",
+          "duration": "4:03",
+          "description": "怕一拆開，就再也不能重來。獻給那些來不及告別的遺憾。"
+        },
+        {
+          "id": "yt-meimingzideMao",
+          "title": "沒名字的貓",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=jJi6ydOnzk0",
+          "duration": "3:44",
+          "description": "KTV 直屏歌詞版【治癒女聲】。"
+        },
+        {
+          "id": "yt-bailu-weixi-theme",
+          "title": "白露未晞｜原創主題曲",
+          "artist": "Hugo Lin 林雨果",
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=JWAiRf0UB1I",
+          "duration": "4:25",
+          "description": "Official Lyric Video。一首寫給錯過、重來與終於被看見的歌。",
+          "novelSlug": "LostInRetrospect"
+        }
+      ],
+      "syncedAt": "2026-11-30"
     },
     {
       "id": "novel-themes",
+      "kind": "native",
       "title": "小說配樂與主題曲（站內）",
       "subtitle": "站內 BGM 與 MV 檔案",
       "tracks": [
